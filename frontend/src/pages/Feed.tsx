@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import type { UIEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
@@ -13,6 +13,16 @@ interface Post {
     updatedAt?: string | null
     authorId: number
     authorUsername: string
+    tags: string[]
+}
+
+interface Comment {
+    id: number
+    postId: number
+    authorId: number
+    authorUsername: string
+    content: string
+    createdAt: string
 }
 
 interface UserListItem {
@@ -46,6 +56,7 @@ export default function Feed() {
     const [title, setTitle] = useState('')
     const [content, setContent] = useState('')
     const [visibility, setVisibility] = useState<'PUBLIC' | 'REQUEST_ONLY'>('PUBLIC')
+    const [tagsInput, setTagsInput] = useState('')
     const [submitError, setSubmitError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
     const [deletingPostId, setDeletingPostId] = useState<number | null>(null)
@@ -163,11 +174,13 @@ export default function Feed() {
             setTitle(post.title)
             setContent(post.content)
             setVisibility(post.visibility === 'REQUEST_ONLY' ? 'REQUEST_ONLY' : 'PUBLIC')
+            setTagsInput(post.tags.join(', '))
         } else {
             setEditingPost(null)
             setTitle('')
             setContent('')
             setVisibility('PUBLIC')
+            setTagsInput('')
         }
     }
 
@@ -177,6 +190,7 @@ export default function Feed() {
         }
         setIsModalOpen(false)
         setEditingPost(null)
+        setTagsInput('')
     }
 
     const handleOpenUsersModal = () => {
@@ -206,13 +220,25 @@ export default function Feed() {
         setIsUsersModalOpen(false)
     }
 
+    const parseTags = (value: string) => {
+        const unique = new Set<string>()
+        value.split(',').forEach(tag => {
+            const normalized = tag.trim().toLowerCase()
+            if (normalized.length > 0) {
+                unique.add(normalized)
+            }
+        })
+        return Array.from(unique)
+    }
+
     const handleSubmitPost = async (event: FormEvent) => {
         event.preventDefault()
         setSubmitError(null)
         setPostActionError(null)
         setSubmitting(true)
         try {
-            const payload = { title, content, visibility }
+            const tags = parseTags(tagsInput)
+            const payload = { title, content, visibility, tags }
             let data: Post
             if (editingPost) {
                 data = await apiRequest<Post>(`/api/posts/${editingPost.id}`, {
@@ -242,6 +268,7 @@ export default function Feed() {
             setTitle('')
             setContent('')
             setVisibility('PUBLIC')
+            setTagsInput('')
         } catch (error) {
             if (error instanceof ApiError) {
                 if (error.body?.errors) {
@@ -281,6 +308,7 @@ export default function Feed() {
                 setContent('')
                 setVisibility('PUBLIC')
                 setSubmitError(null)
+                setTagsInput('')
             }
         } catch (error) {
             if (error instanceof ApiError) {
@@ -324,6 +352,10 @@ export default function Feed() {
                     currentUserId={user?.id ?? null}
                     highlightSelf={highlightAuthor}
                 />
+                <PostComments
+                    postId={post.id}
+                    currentUser={user ? { id: user.id, username: user.username } : null}
+                />
             </li>
         )
     }
@@ -350,6 +382,33 @@ export default function Feed() {
         }
     }
 
+    const availableTags = useMemo(() => {
+        const tagSet = new Set<string>()
+        posts.forEach(post => {
+            post.tags.forEach(tag => tagSet.add(tag))
+        })
+        return Array.from(tagSet).sort()
+    }, [posts])
+
+    const [selectedTag, setSelectedTag] = useState<string>('ALL')
+
+    useEffect(() => {
+        if (selectedTag === 'ALL') {
+            return
+        }
+        const exists = posts.some(post => post.tags.includes(selectedTag))
+        if (!exists) {
+            setSelectedTag('ALL')
+        }
+    }, [posts, selectedTag])
+
+    const filteredPosts = useMemo(() => {
+        if (selectedTag === 'ALL') {
+            return posts
+        }
+        return posts.filter(post => post.tags.includes(selectedTag))
+    }, [posts, selectedTag])
+
     if (loading) {
         return <p>Loading...</p>
     }
@@ -373,15 +432,33 @@ export default function Feed() {
 
             {postActionError && <p className="text-red-500 text-sm mb-3">{postActionError}</p>}
 
+            {availableTags.length > 0 && (
+                <div className="flex items-center gap-2 mb-3">
+                    <label className="text-sm font-medium">Filter by tag:</label>
+                    <select
+                        className="border rounded-md px-3 py-1 text-sm"
+                        value={selectedTag}
+                        onChange={e => setSelectedTag(e.target.value)}
+                    >
+                        <option value="ALL">All tags</option>
+                        {availableTags.map(tag => (
+                            <option key={tag} value={tag}>{tag}</option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
             {postsLoading ? (
                 <p>Loading posts...</p>
             ) : postsError ? (
                 <p className="text-red-500">{postsError}</p>
-            ) : posts.length === 0 ? (
-                <p>No posts yet. Click "Write post" to share something!</p>
+            ) : filteredPosts.length === 0 ? (
+                selectedTag === 'ALL'
+                    ? <p>No posts yet. Click "Write post" to share something!</p>
+                    : <p>No posts found for tag "{selectedTag}".</p>
             ) : (
                 <ul className="space-y-4">
-                    {posts.map(post => renderPost(post, true))}
+                    {filteredPosts.map(post => renderPost(post, true))}
                 </ul>
             )}
 
@@ -448,6 +525,13 @@ export default function Feed() {
                                 placeholder="What's on your mind?"
                                 value={content}
                                 onChange={e => setContent(e.target.value)}
+                                disabled={submitting}
+                            />
+                            <input
+                                className="w-full border rounded-md p-2"
+                                placeholder="tags (comma separated)"
+                                value={tagsInput}
+                                onChange={e => setTagsInput(e.target.value)}
                                 disabled={submitting}
                             />
                             <div>
@@ -555,6 +639,137 @@ function PostContent({ post, currentUserId, highlightSelf }: PostContentProps) {
                 <span>by {displayName}</span>
                 <span>{new Date(post.createdAt).toLocaleString()}</span>
             </div>
+            {post.tags.length > 0 && (
+                <ul className="flex flex-wrap gap-2 mt-3 text-xs text-gray-600">
+                    {post.tags.map(tag => (
+                        <li key={tag} className="px-2 py-1 bg-gray-100 rounded">#{tag}</li>
+                    ))}
+                </ul>
+            )}
         </>
+    )
+}
+
+interface PostCommentsProps {
+    postId: number
+    currentUser: { id: number; username: string } | null
+}
+
+function PostComments({ postId, currentUser }: PostCommentsProps) {
+    const [open, setOpen] = useState(false)
+    const [loaded, setLoaded] = useState(false)
+    const [comments, setComments] = useState<Comment[]>([])
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    const [content, setContent] = useState('')
+    const [submitting, setSubmitting] = useState(false)
+
+    const loadComments = useCallback(async () => {
+        setLoading(true)
+        setError(null)
+        try {
+            const data = await apiRequest<Comment[]>(`/api/posts/${postId}/comments`)
+            setComments(data)
+            setLoaded(true)
+        } catch (err) {
+            if (err instanceof ApiError) {
+                setError(err.message)
+            } else {
+                setError('Failed to load comments')
+            }
+        } finally {
+            setLoading(false)
+        }
+    }, [postId])
+
+    const toggleOpen = () => {
+        if (!open && !loaded) {
+            void loadComments()
+        }
+        setOpen(prev => !prev)
+    }
+
+    const handleSubmit = async (event: FormEvent) => {
+        event.preventDefault()
+        if (!currentUser) {
+            setError('You must be logged in to comment')
+            return
+        }
+        const trimmed = content.trim()
+        if (trimmed.length === 0) {
+            setError('Comment cannot be empty')
+            return
+        }
+        setSubmitting(true)
+        setError(null)
+        try {
+            const data = await apiRequest<Comment>(`/api/posts/${postId}/comments`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: trimmed }),
+            })
+            setComments(prev => [...prev, data])
+            setContent('')
+        } catch (err) {
+            if (err instanceof ApiError) {
+                setError(err.message)
+            } else {
+                setError('Failed to add comment')
+            }
+        } finally {
+            setSubmitting(false)
+        }
+    }
+
+    return (
+        <div className="mt-4 border-t pt-4">
+            <button className="text-sm text-blue-600" onClick={toggleOpen}>
+                {open ? 'Hide comments' : 'Show comments'}
+                {comments.length > 0 && ` (${comments.length})`}
+            </button>
+            {open && (
+                <div className="mt-3 space-y-3">
+                    {error && <p className="text-sm text-red-500">{error}</p>}
+                    {loading && !loaded ? (
+                        <p className="text-sm text-gray-500">Loading comments...</p>
+                    ) : (
+                        <ul className="space-y-3">
+                            {comments.map(comment => (
+                                <li key={comment.id} className="border rounded-md p-3 text-sm">
+                                    <div className="flex justify-between text-xs text-gray-500 mb-1">
+                                        <span>{comment.authorId === currentUser?.id ? 'You' : comment.authorUsername}</span>
+                                        <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                                    </div>
+                                    <p className="whitespace-pre-wrap">{comment.content}</p>
+                                </li>
+                            ))}
+                            {!loading && comments.length === 0 && (
+                                <li className="text-sm text-gray-500">
+                                    No comments yet. Be the first to discuss.
+                                </li>
+                            )}
+                        </ul>
+                    )}
+                    <form onSubmit={handleSubmit} className="space-y-2">
+                        <textarea
+                            className="w-full border rounded-md p-2 text-sm"
+                            placeholder={currentUser ? 'Write a comment...' : 'Log in to comment'}
+                            value={content}
+                            onChange={e => setContent(e.target.value)}
+                            disabled={submitting || !currentUser}
+                        />
+                        <div className="flex justify-end">
+                            <button
+                                className="border rounded-md px-3 py-1 text-sm"
+                                type="submit"
+                                disabled={submitting || !currentUser}
+                            >
+                                {submitting ? 'Posting...' : 'Add comment'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+        </div>
     )
 }

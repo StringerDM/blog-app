@@ -42,17 +42,19 @@ public class PostController {
                 principal.getUser().getId(),
                 request.title().trim(),
                 request.content().trim(),
-                visibility
+                visibility,
+                request.tags()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(post);
     }
 
     @GetMapping
-    public ResponseEntity<List<PostDto>> myPosts(@AuthenticationPrincipal AppUserDetails principal) {
+    public ResponseEntity<List<PostDto>> myPosts(@AuthenticationPrincipal AppUserDetails principal,
+                                                 @RequestParam(value = "tag", required = false) String tag) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        List<PostDto> posts = postService.findPostsForUser(principal.getUser().getId());
+        List<PostDto> posts = postService.findPostsForUser(principal.getUser().getId(), tag);
         return ResponseEntity.ok(posts);
     }
 
@@ -78,7 +80,8 @@ public class PostController {
                 postId,
                 request.title(),
                 request.content(),
-                visibility
+                visibility,
+                request.tags()
         );
         return ResponseEntity.ok(post);
     }

@@ -10,6 +10,7 @@ public record PostDto(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         Long authorId,
-        String authorUsername
+        String authorUsername,
+        java.util.List<String> tags
 ) {
 }

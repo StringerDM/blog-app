@@ -12,6 +12,8 @@ public record CreatePostRequest(
         @Size(min = 3, message = "Content must be at least 3 characters long")
         String content,
 
-        String visibility
+        String visibility,
+
+        java.util.List<String> tags
 ) {
 }
