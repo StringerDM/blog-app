@@ -12,7 +12,7 @@
 
     <groupId>com.example</groupId>
     <artifactId>blog-backend</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>0.0.2-SNAPSHOT</version>
     <name>blog-backend</name>
     <description>Blog App backend</description>
     <properties>
@@ -43,6 +43,12 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
+            <version>11.13.2</version>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <version>11.13.2</version>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

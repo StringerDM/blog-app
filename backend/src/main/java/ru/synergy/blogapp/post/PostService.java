@@ -39,6 +39,28 @@ public class PostService {
         return toDto(saved);
     }
 
+    @Transactional
+    public PostDto updatePost(Long authorId, Long postId, String title, String content, PostVisibility visibility) {
+        PostEntity post = postRepository.findByIdAndAuthor_IdAndDeletedFalse(postId, authorId)
+                .orElseThrow(() -> new PostNotFoundException(postId));
+
+        post.setTitle(title.trim());
+        post.setContent(content.trim());
+        post.setVisibility(visibility);
+
+        PostEntity saved = postRepository.save(post);
+        log.info("Post updated. postId={}, authorId={}", postId, authorId);
+        return toDto(saved);
+    }
+
+    @Transactional
+    public void deletePost(Long authorId, Long postId) {
+        PostEntity post = postRepository.findByIdAndAuthor_IdAndDeletedFalse(postId, authorId)
+                .orElseThrow(() -> new PostNotFoundException(postId));
+        post.setDeleted(true);
+        log.info("Post deleted (soft). postId={}, authorId={}", postId, authorId);
+    }
+
     @Transactional(readOnly = true)
     public List<PostDto> findPostsForUser(Long authorId) {
         return postRepository.findAllByAuthorIdWithAuthor(authorId)

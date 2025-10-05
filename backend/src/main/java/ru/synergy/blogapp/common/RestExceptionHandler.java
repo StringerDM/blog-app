@@ -9,6 +9,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ru.synergy.blogapp.post.PostNotFoundException;
 import ru.synergy.blogapp.user.SubscriptionAlreadyExistsException;
 import ru.synergy.blogapp.user.UserAlreadyExistsException;
 
@@ -41,6 +42,13 @@ public class RestExceptionHandler {
         log.warn("Subscription conflict: {}", ex.getMessage());
         ApiError body = new ApiError(ex.getMessage(), null);
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    @ExceptionHandler(PostNotFoundException.class)
+    public ResponseEntity<ApiError> handlePostNotFound(PostNotFoundException ex) {
+        log.warn("Post not found: {}", ex.getMessage());
+        ApiError body = new ApiError(ex.getMessage(), null);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

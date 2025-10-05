@@ -17,4 +17,6 @@ public interface PostRepository extends JpaRepository<PostEntity, Long> {
 
     @EntityGraph(attributePaths = "author")
     Slice<PostEntity> findAllByVisibilityAndDeletedFalse(PostVisibility visibility, Pageable pageable);
+
+    java.util.Optional<PostEntity> findByIdAndAuthor_IdAndDeletedFalse(Long postId, Long authorId);
 }

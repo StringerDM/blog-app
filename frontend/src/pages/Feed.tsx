@@ -35,17 +35,20 @@ export default function Feed() {
     const [posts, setPosts] = useState<Post[]>([])
     const [postsLoading, setPostsLoading] = useState(true)
     const [postsError, setPostsError] = useState<string | null>(null)
+    const [postActionError, setPostActionError] = useState<string | null>(null)
 
     const [feedPosts, setFeedPosts] = useState<Post[]>([])
     const [feedLoading, setFeedLoading] = useState(true)
     const [feedError, setFeedError] = useState<string | null>(null)
 
     const [isModalOpen, setIsModalOpen] = useState(false)
+    const [editingPost, setEditingPost] = useState<Post | null>(null)
     const [title, setTitle] = useState('')
     const [content, setContent] = useState('')
     const [visibility, setVisibility] = useState<'PUBLIC' | 'REQUEST_ONLY'>('PUBLIC')
     const [submitError, setSubmitError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
+    const [deletingPostId, setDeletingPostId] = useState<number | null>(null)
 
     const [isUsersModalOpen, setIsUsersModalOpen] = useState(false)
     const [users, setUsers] = useState<UserListItem[]>([])
@@ -151,12 +154,21 @@ export default function Feed() {
         }
     }
 
-    const handleOpenModal = () => {
+    const handleOpenModal = (post?: Post) => {
         setIsModalOpen(true)
-        setTitle('')
-        setContent('')
-        setVisibility('PUBLIC')
         setSubmitError(null)
+        setPostActionError(null)
+        if (post) {
+            setEditingPost(post)
+            setTitle(post.title)
+            setContent(post.content)
+            setVisibility(post.visibility === 'REQUEST_ONLY' ? 'REQUEST_ONLY' : 'PUBLIC')
+        } else {
+            setEditingPost(null)
+            setTitle('')
+            setContent('')
+            setVisibility('PUBLIC')
+        }
     }
 
     const handleCloseModal = () => {
@@ -164,6 +176,7 @@ export default function Feed() {
             return
         }
         setIsModalOpen(false)
+        setEditingPost(null)
     }
 
     const handleOpenUsersModal = () => {
@@ -193,18 +206,39 @@ export default function Feed() {
         setIsUsersModalOpen(false)
     }
 
-    const handleCreatePost = async (event: FormEvent) => {
+    const handleSubmitPost = async (event: FormEvent) => {
         event.preventDefault()
         setSubmitError(null)
+        setPostActionError(null)
         setSubmitting(true)
         try {
-            const data = await apiRequest<Post>('/api/posts', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, content, visibility }),
-            })
-            setPosts(prev => [data, ...prev])
+            const payload = { title, content, visibility }
+            let data: Post
+            if (editingPost) {
+                data = await apiRequest<Post>(`/api/posts/${editingPost.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                })
+                setPosts(prev => prev.map(post => (post.id === data.id ? data : post)))
+                setPublicPosts(prev => (
+                    data.visibility === 'PUBLIC'
+                        ? prev.map(post => (post.id === data.id ? data : post))
+                        : prev.filter(post => post.id !== data.id)
+                ))
+            } else {
+                data = await apiRequest<Post>('/api/posts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                })
+                setPosts(prev => [data, ...prev])
+                if (data.visibility === 'PUBLIC') {
+                    setPublicPosts(prev => [data, ...prev.filter(post => post.id !== data.id)])
+                }
+            }
             setIsModalOpen(false)
+            setEditingPost(null)
             setTitle('')
             setContent('')
             setVisibility('PUBLIC')
@@ -217,23 +251,82 @@ export default function Feed() {
                     setSubmitError(error.message)
                 }
             } else {
-                setSubmitError('Failed to create post')
+                setSubmitError(editingPost ? 'Failed to update post' : 'Failed to create post')
             }
         } finally {
             setSubmitting(false)
         }
     }
 
-    const renderPost = (post: Post, highlightAuthor = false) => (
-        <li key={post.id} className="border rounded-md p-4">
-            <h2 className="text-lg font-semibold">{post.title}</h2>
-            <PostContent
-                post={post}
-                currentUserId={user?.id ?? null}
-                highlightSelf={highlightAuthor}
-            />
-        </li>
-    )
+    const handleEditPost = (post: Post) => {
+        handleOpenModal(post)
+    }
+
+    const handleDeletePost = async (postId: number) => {
+        if (deletingPostId !== null) {
+            return
+        }
+        setPostActionError(null)
+        setDeletingPostId(postId)
+        try {
+            await apiRequest<void>(`/api/posts/${postId}`, {
+                method: 'DELETE',
+            })
+            setPosts(prev => prev.filter(post => post.id !== postId))
+            setPublicPosts(prev => prev.filter(post => post.id !== postId))
+            if (editingPost && editingPost.id === postId) {
+                setEditingPost(null)
+                setIsModalOpen(false)
+                setTitle('')
+                setContent('')
+                setVisibility('PUBLIC')
+                setSubmitError(null)
+            }
+        } catch (error) {
+            if (error instanceof ApiError) {
+                setPostActionError(error.message)
+            } else {
+                setPostActionError('Failed to delete post')
+            }
+        } finally {
+            setDeletingPostId(null)
+        }
+    }
+
+    const renderPost = (post: Post, highlightAuthor = false) => {
+        const isOwner = highlightAuthor && user && post.authorId === user.id
+        return (
+            <li key={post.id} className="border rounded-md p-4">
+                <div className="flex items-start justify-between gap-2">
+                    <h2 className="text-lg font-semibold">{post.title}</h2>
+                    {isOwner && (
+                        <div className="flex gap-2">
+                            <button
+                                className="text-sm px-2 py-1 border rounded-md"
+                                aria-label="Edit post"
+                                onClick={() => handleEditPost(post)}
+                            >
+                                ✏️
+                            </button>
+                            <button
+                                className="text-sm px-2 py-1 border rounded-md"
+                                aria-label="Delete post"
+                                onClick={() => handleDeletePost(post.id)}
+                                disabled={deletingPostId === post.id}
+                            >
+                                {deletingPostId === post.id ? '…' : '🗑️'}
+                            </button>
+                        </div>
+                    )}
+                </div>
+                <PostContent
+                    post={post}
+                    currentUserId={user?.id ?? null}
+                    highlightSelf={highlightAuthor}
+                />
+            </li>
+        )
+    }
 
     const handleSubscribe = async (targetUserId: number) => {
         if (subscriptionInProgress !== null || users.find(u => u.id === targetUserId)?.subscribed) {
@@ -272,11 +365,13 @@ export default function Feed() {
                     <button className="border rounded-md px-4 py-2" onClick={handleOpenUsersModal}>
                         Find users
                     </button>
-                    <button className="border rounded-md px-4 py-2" onClick={handleOpenModal}>
+                    <button className="border rounded-md px-4 py-2" onClick={() => handleOpenModal()}>
                         Write post
                     </button>
                 </div>
             </div>
+
+            {postActionError && <p className="text-red-500 text-sm mb-3">{postActionError}</p>}
 
             {postsLoading ? (
                 <p>Loading posts...</p>
@@ -339,8 +434,8 @@ export default function Feed() {
             {isModalOpen && (
                 <div className="fixed inset-0 bg-black/40 flex items-center justify-center">
                     <div className="bg-white rounded-md shadow-lg w-full max-w-lg p-6">
-                        <h2 className="text-lg font-semibold mb-4">Create post</h2>
-                        <form onSubmit={handleCreatePost} className="space-y-3">
+                        <h2 className="text-lg font-semibold mb-4">{editingPost ? 'Edit post' : 'Create post'}</h2>
+                        <form onSubmit={handleSubmitPost} className="space-y-3">
                             <input
                                 className="w-full border rounded-md p-2"
                                 placeholder="Title"
@@ -373,7 +468,7 @@ export default function Feed() {
                                     Cancel
                                 </button>
                                 <button className="border rounded-md px-4 py-2" type="submit" disabled={submitting}>
-                                    {submitting ? 'Saving...' : 'Publish'}
+                                    {submitting ? 'Saving...' : editingPost ? 'Update' : 'Publish'}
                                 </button>
                             </div>
                         </form>
@@ -432,9 +527,13 @@ interface PostContentProps {
 }
 
 function PostContent({ post, currentUserId, highlightSelf }: PostContentProps) {
-    const [revealed, setRevealed] = useState(post.visibility !== 'REQUEST_ONLY')
-
     const isSelf = highlightSelf && currentUserId !== null && post.authorId === currentUserId
+    const [revealed, setRevealed] = useState(isSelf || post.visibility !== 'REQUEST_ONLY')
+
+    useEffect(() => {
+        setRevealed(isSelf || post.visibility !== 'REQUEST_ONLY')
+    }, [post.visibility, isSelf])
+
     const displayName = isSelf ? 'You' : post.authorUsername
 
     return (
