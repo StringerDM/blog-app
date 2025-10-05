@@ -43,6 +43,7 @@ export default function Feed() {
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [title, setTitle] = useState('')
     const [content, setContent] = useState('')
+    const [visibility, setVisibility] = useState<'PUBLIC' | 'REQUEST_ONLY'>('PUBLIC')
     const [submitError, setSubmitError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
 
@@ -154,6 +155,7 @@ export default function Feed() {
         setIsModalOpen(true)
         setTitle('')
         setContent('')
+        setVisibility('PUBLIC')
         setSubmitError(null)
     }
 
@@ -199,12 +201,13 @@ export default function Feed() {
             const data = await apiRequest<Post>('/api/posts', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, content }),
+                body: JSON.stringify({ title, content, visibility }),
             })
             setPosts(prev => [data, ...prev])
             setIsModalOpen(false)
             setTitle('')
             setContent('')
+            setVisibility('PUBLIC')
         } catch (error) {
             if (error instanceof ApiError) {
                 if (error.body?.errors) {
@@ -224,13 +227,11 @@ export default function Feed() {
     const renderPost = (post: Post, highlightAuthor = false) => (
         <li key={post.id} className="border rounded-md p-4">
             <h2 className="text-lg font-semibold">{post.title}</h2>
-            <p className="mt-2 whitespace-pre-wrap">{post.content}</p>
-            <div className="text-xs text-gray-500 mt-2 flex justify-between">
-                <span>
-                    by {highlightAuthor && user && post.authorId === user.id ? 'You' : post.authorUsername}
-                </span>
-                <span>{new Date(post.createdAt).toLocaleString()}</span>
-            </div>
+            <PostContent
+                post={post}
+                currentUserId={user?.id ?? null}
+                highlightSelf={highlightAuthor}
+            />
         </li>
     )
 
@@ -354,6 +355,18 @@ export default function Feed() {
                                 onChange={e => setContent(e.target.value)}
                                 disabled={submitting}
                             />
+                            <div>
+                                <label className="text-sm font-medium">Visibility</label>
+                                <select
+                                    className="w-full border rounded-md p-2 mt-1"
+                                    value={visibility}
+                                    onChange={e => setVisibility(e.target.value as 'PUBLIC' | 'REQUEST_ONLY')}
+                                    disabled={submitting}
+                                >
+                                    <option value="PUBLIC">Public</option>
+                                    <option value="REQUEST_ONLY">Request only</option>
+                                </select>
+                            </div>
                             {submitError && <p className="text-red-500 text-sm">{submitError}</p>}
                             <div className="flex justify-end gap-2">
                                 <button type="button" className="px-4 py-2" onClick={handleCloseModal} disabled={submitting}>
@@ -409,5 +422,40 @@ export default function Feed() {
                 </div>
             )}
         </div>
+    )
+}
+
+interface PostContentProps {
+    post: Post
+    currentUserId: number | null
+    highlightSelf: boolean
+}
+
+function PostContent({ post, currentUserId, highlightSelf }: PostContentProps) {
+    const [revealed, setRevealed] = useState(post.visibility !== 'REQUEST_ONLY')
+
+    const isSelf = highlightSelf && currentUserId !== null && post.authorId === currentUserId
+    const displayName = isSelf ? 'You' : post.authorUsername
+
+    return (
+        <>
+            {post.visibility === 'REQUEST_ONLY' && !revealed ? (
+                <div className="mt-2 space-y-2">
+                    <p className="text-sm text-gray-500">Hidden post. Click to reveal.</p>
+                    <button
+                        className="border rounded-md px-3 py-1 text-sm"
+                        onClick={() => setRevealed(true)}
+                    >
+                        Show content
+                    </button>
+                </div>
+            ) : (
+                <p className="mt-2 whitespace-pre-wrap">{post.content}</p>
+            )}
+            <div className="text-xs text-gray-500 mt-2 flex justify-between">
+                <span>by {displayName}</span>
+                <span>{new Date(post.createdAt).toLocaleString()}</span>
+            </div>
+        </>
     )
 }

@@ -10,6 +10,8 @@ public record CreatePostRequest(
 
         @NotBlank(message = "Content is required")
         @Size(min = 3, message = "Content must be at least 3 characters long")
-        String content
+        String content,
+
+        String visibility
 ) {
 }

@@ -20,7 +20,7 @@ public class PostService {
     private final UserRepository userRepository;
 
     @Transactional
-    public PostDto createPost(Long authorId, String title, String content) {
+    public PostDto createPost(Long authorId, String title, String content, PostVisibility visibility) {
         UserEntity author = userRepository.findById(authorId)
                 .orElseThrow(() -> new IllegalArgumentException("Author not found"));
 
@@ -31,7 +31,7 @@ public class PostService {
         post.setAuthor(author);
         post.setTitle(normalizedTitle);
         post.setContent(normalizedContent);
-        post.setVisibility(PostVisibility.PUBLIC);
+        post.setVisibility(visibility);
         post.setDeleted(false);
 
         PostEntity saved = postRepository.save(post);

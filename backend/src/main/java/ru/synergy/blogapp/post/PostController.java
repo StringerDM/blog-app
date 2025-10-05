@@ -34,7 +34,13 @@ public class PostController {
             log.warn("Attempt to create post without authentication");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        PostDto post = postService.createPost(principal.getUser().getId(), request.title().trim(), request.content().trim());
+        PostVisibility visibility = parseVisibility(request.visibility());
+        PostDto post = postService.createPost(
+                principal.getUser().getId(),
+                request.title().trim(),
+                request.content().trim(),
+                visibility
+        );
         return ResponseEntity.status(HttpStatus.CREATED).body(post);
     }
 
@@ -61,5 +67,20 @@ public class PostController {
                                                            @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
         PublicPostsSliceDto posts = postService.findPublicPosts(page, size);
         return ResponseEntity.ok(posts);
+}
+
+    private PostVisibility parseVisibility(String value) {
+        if (value == null || value.isBlank()) {
+            return PostVisibility.PUBLIC;
+        }
+        try {
+            PostVisibility parsed = PostVisibility.valueOf(value.trim().toUpperCase());
+            if (parsed == PostVisibility.PRIVATE) {
+                return PostVisibility.REQUEST_ONLY;
+            }
+            return parsed;
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Unknown visibility value");
+        }
     }
 }
