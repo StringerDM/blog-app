@@ -8,6 +8,8 @@ public record PostDto(
         String content,
         PostVisibility visibility,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
+        OffsetDateTime updatedAt,
+        Long authorId,
+        String authorUsername
 ) {
 }

@@ -1,15 +1,19 @@
 package ru.synergy.blogapp.post;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ru.synergy.blogapp.security.AppUserDetails;
 
@@ -19,6 +23,7 @@ import java.util.List;
 @RequestMapping("/api/posts")
 @RequiredArgsConstructor
 @Slf4j
+@Validated
 public class PostController {
     private final PostService postService;
 
@@ -39,6 +44,22 @@ public class PostController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         List<PostDto> posts = postService.findPostsForUser(principal.getUser().getId());
+        return ResponseEntity.ok(posts);
+    }
+
+    @GetMapping("/feed")
+    public ResponseEntity<List<PostDto>> subscriptionsFeed(@AuthenticationPrincipal AppUserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        List<PostDto> posts = postService.findFeedForUser(principal.getUser().getId());
+        return ResponseEntity.ok(posts);
+    }
+
+    @GetMapping("/public")
+    public ResponseEntity<PublicPostsSliceDto> publicPosts(@RequestParam(defaultValue = "0") @Min(0) int page,
+                                                           @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
+        PublicPostsSliceDto posts = postService.findPublicPosts(page, size);
         return ResponseEntity.ok(posts);
     }
 }
